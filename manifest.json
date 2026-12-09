@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "snax2.ironpulse",
+  "name": "IronPulse",
+  "version": "1.0.0",
+  "author": "snax2",
+  "description": "Session-driven strength tracker: weekly muscle targets, soft next-session hint",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "IronPulse",
+    "description": "Weekly muscle targets and a soft next-session hint",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

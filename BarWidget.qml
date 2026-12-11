@@ -17,8 +17,12 @@ BarWidget {
     directory: Qt.resolvedUrl("i18n")
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // Vertical bars (left/right) are only barSize wide, so the widget drops to
+  // its icon there and carries the progress label in the tooltip instead.
+  // The cross axis follows barSize so the slot lines up with its neighbours.
+  readonly property bool compact: root.vertical
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : root.barSize
 
   // ---- time ----
   // One 60s timer so the week key and the date roll over at midnight without
@@ -143,9 +147,11 @@ BarWidget {
     bar: root.bar
     // md-flash (U+F0241)
     text: "\u{F0241}"
-    labelText: root.barLabel
+    labelText: root.compact ? "" : root.barLabel
     slotSize: Style.bar.statusSlot
-    tooltipText: strings.t("bar.tooltip")
+    tooltipText: root.compact
+      ? strings.t("bar.tooltip") + "\n" + root.barLabel
+      : strings.t("bar.tooltip")
     // A finished week lights up in the theme accent — a positive signal, not
     // an alarm, so the urgent colour stays for real urgency.
     active: root.weekComplete

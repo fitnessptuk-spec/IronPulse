@@ -1,0 +1,54 @@
+{
+  "bar.tooltip": "IronPulse — weekly training progress",
+  "bar.next": "Next: %1",
+
+  "week.summary": "Week: %1/%2",
+  "streak.weeks": {
+    "one": "%1 week on target",
+    "other": "%1 weeks on target"
+  },
+  "onTrack": "On track",
+
+  "groups.title": "This week",
+  "group.chest": "Chest",
+  "group.back": "Back",
+  "group.legs": "Legs",
+  "group.shoulders": "Shoulders",
+  "group.arms": "Arms",
+  "group.nextChip": "next",
+  "group.behindCount": "%1/%2",
+
+  "hint": {
+    "one": "Next session: %1 — %2 session behind its target",
+    "other": "Next session: %1 — %2 sessions behind its target"
+  },
+  "hint.dismissTooltip": "Dismiss this hint for the week",
+  "allOnTrack": "All muscle groups on target",
+  "noSessions": "No sessions logged yet this week",
+
+  "button.log": "Log session",
+  "button.trend": "8-week trend",
+  "button.settingsTooltip": "Settings",
+
+  "log.title": "Log session",
+  "log.question": "What did you train?",
+  "log.exercises": "Exercises (optional)",
+  "log.save": "Save",
+  "log.cancel": "Cancel",
+  "log.saved": "Session logged",
+
+  "settings.title": "Settings",
+  "settings.sessionsPerWeek": "Sessions per week",
+  "settings.targets": "Weekly targets per group",
+  "settings.reset": "Reset to defaults",
+  "settings.done": "Done",
+  "settings.decrease": "Decrease",
+  "settings.increase": "Increase",
+
+  "trend.title": "Sessions per week",
+  "trend.subtitle": "Last 8 weeks",
+  "trend.back": "Back",
+  "trend.empty": "No sessions logged yet",
+
+  "nav.backTooltip": "Back"
+}

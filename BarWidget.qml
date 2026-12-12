@@ -47,8 +47,17 @@ BarWidget {
   //     it already exists. Atomic writes (QSaveFile) keep the permissions of
   //     the file they replace, so 0600 survives every later save.
   // Paths go in as positional arguments, never spliced into the script.
+  // Disk writes need two things, in this order:
+  //   1. storageReady — the setup below made the location private;
+  //   2. loadedReady  — the existing file was then read successfully.
+  // Until both hold, edits are kept as a queue of functions (store -> store),
+  // not as a finished store. Once the real history is loaded they are
+  // replayed onto it, so an early click can never replace the file with a
+  // store built from the empty default.
   property bool storageReady: false
-  property bool pendingWrite: false
+  property bool loadedReady: false
+  readonly property bool persistReady: root.storageReady && root.loadedReady
+  property var pendingEdits: []
 
   Process {
     id: ensureDirProc
@@ -65,12 +74,8 @@ BarWidget {
         return
       }
       root.storageReady = true
-      if (root.pendingWrite) {
-        root.pendingWrite = false
-        root.writeStore()
-      } else {
-        dataFile.reload()
-      }
+      // Read the (now private) file again; readiness comes from onLoaded.
+      dataFile.reload()
     }
   }
 
@@ -82,58 +87,96 @@ BarWidget {
     watchChanges: true
     atomicWrites: true
     printErrors: false
-    onLoaded: root.store = Model.parseData(text())
-    onLoadFailed: root.store = Model.emptyData()
+    onLoaded: {
+      var loaded = Model.parseData(text())
+      if (root.persistReady) {
+        root.store = loaded
+        return
+      }
+      if (!root.storageReady) {
+        // A read from before setup: show it, but keep any queued edits on
+        // top so the UI does not lose them, and wait for the reload.
+        root.store = root.applyEdits(loaded, root.pendingEdits)
+        return
+      }
+      // First successful read after setup: replay queued edits and save.
+      root.loadedReady = true
+      var edits = root.pendingEdits
+      root.pendingEdits = []
+      root.store = root.applyEdits(loaded, edits)
+      if (edits.length > 0) root.writeStore()
+    }
+    onLoadFailed: {
+      // After setup the file exists and is ours, so a failed read is not
+      // "no history yet": never treat it as empty and never write over it.
+      if (root.storageReady && !root.loadedReady)
+        console.warn("snax2.ironpulse: could not read " + root.dataPath
+          + "; history will not be saved this session")
+    }
     onFileChanged: reload()
   }
 
-  // Every mutation goes through here: update memory first so the UI is
-  // instant, then write the file. The watcher runs the parse again, which is
-  // idempotent.
-  // Writes wait for the setup above, so the file is never first created by
-  // the save path with default permissions.
-  function commit(next) {
-    root.store = next
-    if (!root.storageReady) {
-      root.pendingWrite = true
+  function applyEdits(base, edits) {
+    var s = base
+    for (var i = 0; i < edits.length; i++) s = edits[i](s)
+    return s
+  }
+
+  // Every mutation goes through here as a function of the current store.
+  // Memory is updated first so the UI is instant; the file is written only
+  // once persistReady, otherwise the edit is queued for replay.
+  function mutate(edit) {
+    root.store = edit(root.store)
+    if (!root.persistReady) {
+      root.pendingEdits = root.pendingEdits.concat([edit])
       return
     }
     root.writeStore()
   }
 
+  // The watcher runs the parse again after a save, which is idempotent.
   function writeStore() {
     dataFile.setText(Model.serialize(root.store))
     Qt.callLater(function() { dataFile.reload() })
   }
 
   // ---- mutations ----
+  // Inputs are captured at click time; the store is whatever the edit is
+  // applied to (the live store now, or the loaded one on replay).
   function logSession(groups, exercises) {
     var session = Model.makeSession(Model.dayKey(root.now), groups, exercises)
     if (!session) return
-    root.commit(Model.withSession(root.store, session))
+    root.mutate(function(s) { return Model.withSession(s, session) })
   }
 
   function setSessionsPerWeek(n) {
-    var cfg = JSON.parse(JSON.stringify(root.store.config))
-    cfg.sessionsPerWeek = n
-    root.commit(Model.withConfig(root.store, cfg))
+    root.mutate(function(s) {
+      var cfg = JSON.parse(JSON.stringify(s.config))
+      cfg.sessionsPerWeek = n
+      return Model.withConfig(s, cfg)
+    })
   }
 
   function setTarget(group, n) {
-    var cfg = JSON.parse(JSON.stringify(root.store.config))
-    cfg.targets[group] = n
-    root.commit(Model.withConfig(root.store, cfg))
+    root.mutate(function(s) {
+      var cfg = JSON.parse(JSON.stringify(s.config))
+      cfg.targets[group] = n
+      return Model.withConfig(s, cfg)
+    })
   }
 
   function resetTargets() {
-    var cfg = JSON.parse(JSON.stringify(root.store.config))
-    cfg.targets = Model.defaultTargets()
-    root.commit(Model.withConfig(root.store, cfg))
+    root.mutate(function(s) {
+      var cfg = JSON.parse(JSON.stringify(s.config))
+      cfg.targets = Model.defaultTargets()
+      return Model.withConfig(s, cfg)
+    })
   }
 
   // Sticky per week: dismissing the hint keeps it away until the next week.
   function dismissHint() {
-    root.commit(Model.withDismissedWeek(root.store, root.weekKey))
+    var week = root.weekKey
+    root.mutate(function(s) { return Model.withDismissedWeek(s, week) })
   }
 
   // ---- derived state ----

@@ -39,11 +39,39 @@ BarWidget {
   readonly property string dataDir: Commons.Color.home + "/.local/share/omarchy/plugins/snax2.ironpulse"
   readonly property string dataPath: root.dataDir + "/data.json"
 
-  // One-shot: make sure the state directory exists before the first write.
+  // One-shot: make the state directory and the history file private before
+  // the first write. Workout history is personal, so it must not depend on
+  // the session umask or on what an older version left behind:
+  //   - the directory is forced to 0700 (no other account can even list it),
+  //   - data.json is created empty under umask 077, or tightened to 0600 if
+  //     it already exists. Atomic writes (QSaveFile) keep the permissions of
+  //     the file they replace, so 0600 survives every later save.
+  // Paths go in as positional arguments, never spliced into the script.
+  property bool storageReady: false
+  property bool pendingWrite: false
+
   Process {
     id: ensureDirProc
-    command: ["mkdir", "-p", root.dataDir]
+    command: ["sh", "-c",
+      "umask 077 && mkdir -p -- \"$1\" && chmod 700 -- \"$1\" && : >> \"$2\" && chmod 600 -- \"$2\"",
+      "ironpulse-setup", root.dataDir, root.dataPath]
     running: true
+    onExited: function(exitCode) {
+      // Fail closed: if the location cannot be made private, keep the
+      // history in memory for this session rather than write it out openly.
+      if (exitCode !== 0) {
+        console.warn("snax2.ironpulse: could not secure " + root.dataDir
+          + " (exit " + exitCode + "); history will not be saved this session")
+        return
+      }
+      root.storageReady = true
+      if (root.pendingWrite) {
+        root.pendingWrite = false
+        root.writeStore()
+      } else {
+        dataFile.reload()
+      }
+    }
   }
 
   property var store: Model.emptyData()
@@ -62,9 +90,19 @@ BarWidget {
   // Every mutation goes through here: update memory first so the UI is
   // instant, then write the file. The watcher runs the parse again, which is
   // idempotent.
+  // Writes wait for the setup above, so the file is never first created by
+  // the save path with default permissions.
   function commit(next) {
     root.store = next
-    dataFile.setText(Model.serialize(next))
+    if (!root.storageReady) {
+      root.pendingWrite = true
+      return
+    }
+    root.writeStore()
+  }
+
+  function writeStore() {
+    dataFile.setText(Model.serialize(root.store))
     Qt.callLater(function() { dataFile.reload() })
   }
 

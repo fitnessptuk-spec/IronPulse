@@ -44,6 +44,9 @@ Shape (version 1):
 ```
 
 The file is written atomically and watched, so hand edits are picked up live.
+It is private to your account: on startup the directory is forced to `0700`
+and `data.json` to `0600` (created under `umask 077` if missing), and nothing
+is written until that has succeeded. Atomic saves keep the file's `0600` mode.
 Parsing is defensive: a broken or hostile file yields sane defaults, never a
 crash, and every stored value is clamped. Up to 2000 sessions are kept.
 
